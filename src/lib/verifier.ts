@@ -245,11 +245,29 @@ export function verifyAnalysisResult(
     }
   }
 
+  // Verify checklist items that claim Confirmed status have a valid verbatim quote
+  const verifiedChecklist = draft.checklist.map((chk) => {
+    if (chk.status !== "Confirmed") return chk;
+    const span = findQuoteSpan(rawInput, chk.quote);
+    if (!span) {
+      return {
+        ...chk,
+        status: "To be confirmed" as const,
+        quote: null,
+      };
+    }
+    return {
+      ...chk,
+      quote: rawInput.slice(span.start, span.end),
+    };
+  });
+
   return {
     ...draft,
     rawInput,
     items: verifiedItems,
     vagueTerms: mergedVague,
+    checklist: verifiedChecklist,
     verificationStats: {
       totalQuoted,
       verifiedCount,

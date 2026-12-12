@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import type { TextSpan, VagueTermFlag } from "@/lib/types";
 
 interface HighlightedRequestProps {
@@ -14,6 +14,16 @@ export function HighlightedRequest({
   activeSpan,
   vagueTerms,
 }: HighlightedRequestProps) {
+  const activeMarkRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (activeSpan && activeMarkRef.current) {
+      activeMarkRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [activeSpan]);
   // Build non-overlapping segments for rendering
   type Segment = {
     text: string;
@@ -62,6 +72,7 @@ export function HighlightedRequest({
           return (
             <mark
               key={idx}
+              ref={activeMarkRef}
               className="rounded bg-blue-200/90 px-0.5 py-0.5 font-medium text-slate-950 ring-1 ring-blue-400"
             >
               {seg.text}

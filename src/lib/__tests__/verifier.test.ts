@@ -77,3 +77,43 @@ test("runFallbackAnalysis handles ultra-short prompt without inventing features"
   assert.ok(res.questions.length >= 2);
   assert.ok(res.briefFields.some((f) => f.value === "To be confirmed"));
 });
+
+test("runFallbackAnalysis extracts page count, SaaS features, and month-first dates", () => {
+  const res = runFallbackAnalysis(
+    "Need a 5-page landing page with pricing table, testimonials, and Stripe checkout by Jan 15."
+  );
+  const pagesField = res.briefFields.find((f) => f.id === "bf-pages");
+  assert.equal(pagesField?.value, "5-page");
+  assert.equal(pagesField?.isConfirmed, true);
+
+  const dateItem = res.items.find((i) => i.category === "Dates");
+  assert.equal(dateItem?.status, "Confirmed");
+  assert.equal(dateItem?.quote, "Jan 15");
+
+  assert.ok(res.items.some((i) => i.title.includes("pricing table")));
+  assert.ok(res.items.some((i) => i.title.includes("testimonials")));
+  assert.ok(res.items.some((i) => i.title.includes("online payments")));
+});
+
+test("verifyAnalysisResult downgrades unverified Confirmed checklist items", () => {
+  const res = verifyAnalysisResult("Build a bakery website", {
+    mode: "gemini",
+    summary: "Test",
+    items: [],
+    vagueTerms: [],
+    unsettledDecisions: [],
+    briefFields: [],
+    checklist: [
+      {
+        id: "c1",
+        text: "Setup Stripe payments",
+        status: "Confirmed",
+        checked: false,
+        quote: "Stripe payments",
+      },
+    ],
+    questions: [],
+  });
+  assert.equal(res.checklist[0].status, "To be confirmed");
+  assert.equal(res.checklist[0].quote, null);
+});

@@ -14,9 +14,29 @@ function extractSentences(rawInput: string): string[] {
     .filter(Boolean);
 }
 
+const FEATURE_PATTERNS: { label: string; regex: RegExp }[] = [
+  { label: "menu display", regex: /\bmenu\b/i },
+  { label: "order form", regex: /\border\s*form\b/i },
+  { label: "contact form / page", regex: /\bcontact\s*(?:form|page)\b/i },
+  { label: "blog", regex: /\bblog\b/i },
+  { label: "UPI payments", regex: /\bupi(?:\s*payments?)?\b/i },
+  { label: "online payments / checkout", regex: /\b(?:stripe|razorpay|paypal|payments?|checkout)\b/i },
+  { label: "size filters", regex: /\bsize\s*filters?\b/i },
+  { label: "WhatsApp order updates", regex: /\bwhatsapp\s*order\s*updates?\b/i },
+  { label: "pricing table", regex: /\bpricing(?:\s*(?:table|page|section))?\b/i },
+  { label: "testimonials", regex: /\btestimonials?\b/i },
+  { label: "newsletter signup", regex: /\bnewsletter(?:\s*signup)?\b/i },
+  { label: "user login / auth", regex: /\b(?:login|sign\s*up|authentication)\b/i },
+  { label: "booking / scheduling", regex: /\b(?:booking|appointment|calendar)\b/i },
+  { label: "shopping cart", regex: /\b(?:cart|bag)\b/i },
+  { label: "search", regex: /\bsearch(?:\s*bar)?\b/i },
+  { label: "admin dashboard", regex: /\b(?:admin\s*panel|dashboard)\b/i },
+  { label: "gallery", regex: /\bgallery\b/i },
+];
+
 /**
  * Deterministic rule-based analyzer used when GEMINI_API_KEY is absent or unavailable.
- * Never invents requirements; only quotes sentences that match explicit patterns.
+ * Never invents requirements; only quotes phrases that match verbatim in the input.
  */
 export function runFallbackAnalysis(rawInput: string): AnalysisResult {
   const sentences = extractSentences(rawInput);
@@ -29,10 +49,12 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
   let itemIdx = 1;
   const nextId = (prefix: string) => `${prefix}-${itemIdx++}`;
 
-  // 1. Deliverables detection
+  // 1. Deliverables & page counts
+  const pageCountMatch = rawInput.match(/\b(\d+)\s*[- ]?\s*pages?\b/i);
   const deliverableMatch = rawInput.match(
-    /\b(website|web\s*app|site|landing\s*page|portfolio|online\s*store|store|app|dashboard|redesign)\b/i
+    /\b(website|web\s*app|site|landing\s*page|portfolio|online\s*store|clothing\s*store|store|app|dashboard|redesign)\b/i
   );
+
   if (deliverableMatch) {
     const matchedSentence =
       sentences.find((s) => s.toLowerCase().includes(deliverableMatch[0].toLowerCase())) ??
@@ -45,7 +67,7 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
       category: "Deliverables",
       title: `Primary deliverable: ${deliverableMatch[0]}`,
       detail: hasVague
-        ? "Deliverable type is mentioned, but visual style or scope is described with vague terms."
+        ? "Deliverable type is mentioned, but style or scope is described with vague terms."
         : "Core deliverable type is explicitly stated.",
       status: hasVague ? "Unclear" : "Confirmed",
       quote: matchedSentence,
@@ -72,50 +94,48 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
     });
   }
 
-  // 2. Features detection
-  const featureKeywords = [
-    "menu",
-    "order form",
-    "contact form",
-    "contact page",
-    "blog",
-    "upi",
-    "payment",
-    "payments",
-    "size filters",
-    "whatsapp order updates",
-    "login",
-    "booking",
-    "cart",
-    "search",
-  ];
-  const matchedFeatures = featureKeywords.filter((kw) =>
-    rawInput.toLowerCase().includes(kw)
-  );
+  if (pageCountMatch) {
+    items.push({
+      id: nextId("item"),
+      category: "Deliverables",
+      title: `Page count: ${pageCountMatch[0]}`,
+      detail: "Explicit page count stated.",
+      status: "Confirmed",
+      quote: pageCountMatch[0],
+      span: null,
+      verified: false,
+    });
+  }
 
-  if (matchedFeatures.length > 0) {
-    for (const feat of matchedFeatures) {
+  // 2. Features detection
+  const matchedFeatures: string[] = [];
+  for (const fp of FEATURE_PATTERNS) {
+    const m = rawInput.match(fp.regex);
+    if (m) {
+      matchedFeatures.push(fp.label);
       const sentence =
-        sentences.find((s) => s.toLowerCase().includes(feat)) ?? feat;
+        sentences.find((s) => fp.regex.test(s)) ?? m[0];
       items.push({
         id: nextId("item"),
         category: "Features",
-        title: `Requested feature: ${feat}`,
+        title: `Requested feature: ${fp.label}`,
         detail: "Explicitly mentioned in the client's message.",
         status: "Confirmed",
-        quote: sentence,
+        quote: m[0],
         span: null,
         verified: false,
       });
       checklist.push({
         id: nextId("chk"),
-        text: `Implement ${feat}`,
+        text: `Implement ${fp.label}`,
         status: "Confirmed",
         checked: false,
         quote: sentence,
       });
     }
-  } else {
+  }
+
+  if (matchedFeatures.length === 0) {
     items.push({
       id: nextId("item"),
       category: "Features",
@@ -136,7 +156,9 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
   }
 
   // 3. Constraints / Budget
-  const budgetMatch = rawInput.match(/(?:budget[^.!?\n]*|\b\d+[kK]\s*(?:INR|USD|\$|Rs)?\b)/i);
+  const budgetMatch = rawInput.match(
+    /(?:budget[^.!?\n]*|\b\d+[kK]\s*(?:INR|USD|\$|Rs)?\b|\$\s*\d[\d,]*)/i
+  );
   if (budgetMatch) {
     const isApprox = /\b(around|approx|roughly|tight)\b/i.test(rawInput);
     items.push({
@@ -165,10 +187,13 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
     unsettledDecisions.push("Approved budget range and hosting/domain constraints.");
   }
 
-  // 4. Dates / Timeline
-  const dateMatch = rawInput.match(
-    /\b(\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|next\s+week|friday|monday|quickly|asap|soon|before\s+[^.!?\n]+)\b/i
+  // 4. Dates / Timeline (supports day-first, month-first, and vague urgency)
+  const monthNames = "(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|september|oct|october|nov|november|dec|december)";
+  const dateRegex = new RegExp(
+    `\\b(?:\\d{1,2}(?:st|nd|rd|th)?\\s+${monthNames}|${monthNames}\\s+\\d{1,2}(?:st|nd|rd|th)?|next\\s+week|friday|monday|quickly|asap|soon|before\\s+[^.!?\\n]+)\\b`,
+    "i"
   );
+  const dateMatch = rawInput.match(dateRegex);
   if (dateMatch) {
     const isVagueDate = /\b(quickly|asap|soon|if possible|before\s+the)\b/i.test(
       rawInput
@@ -252,7 +277,6 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
     });
   }
 
-  // Additional standard unsettled decisions
   unsettledDecisions.push("Definition of done (deployment, mobile testing, post-launch edits).");
   if (rawInput.toLowerCase().includes("order form")) {
     unsettledDecisions.push("Whether the order form collects online payments or only sends an inquiry.");
@@ -303,8 +327,8 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
     {
       id: "bf-pages",
       label: "Pages & Scope",
-      value: "To be confirmed",
-      isConfirmed: false,
+      value: pageCountMatch ? pageCountMatch[0] : "To be confirmed",
+      isConfirmed: Boolean(pageCountMatch),
     },
     {
       id: "bf-features",
@@ -346,7 +370,9 @@ export function runFallbackAnalysis(rawInput: string): AnalysisResult {
   } else {
     checklist.push({
       id: "chk-tbc-pages",
-      text: "Confirm exact page count and definition of done",
+      text: pageCountMatch
+        ? "Confirm exact definition of done & handover criteria"
+        : "Confirm exact page count and definition of done",
       status: "To be confirmed",
       checked: false,
       quote: null,

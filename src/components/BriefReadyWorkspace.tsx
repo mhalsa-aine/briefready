@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Copy,
+  Download,
   Edit3,
   FileText,
   HelpCircle,
@@ -161,6 +162,21 @@ export function BriefReadyWorkspace() {
     await navigator.clipboard.writeText(text);
     setCopiedType(type);
     setTimeout(() => setCopiedType(null), 2000);
+  }
+
+  function handleDownloadBrief() {
+    const text = formatBriefForCopy(
+      briefFields,
+      checklist,
+      analysis?.unsettledDecisions ?? []
+    );
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "briefready-project-brief.md";
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   const confirmedCount = analysis?.items.filter((i) => i.status === "Confirmed").length ?? 0;
@@ -425,6 +441,11 @@ export function BriefReadyWorkspace() {
                 {/* TAB 1: REQUIREMENT AUDIT */}
                 {activeTab === "audit" && (
                   <div className="space-y-4">
+                    {analysis.summary && (
+                      <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                        {analysis.summary}
+                      </div>
+                    )}
                     {/* Summary & Filter Pills */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap gap-1.5">
@@ -584,23 +605,33 @@ export function BriefReadyWorkspace() {
                       <p className="text-xs text-slate-500">
                         Only confirmed details are filled in. Edit any field before copying.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy("brief")}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
-                      >
-                        {copiedType === "brief" ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" />
-                            Copied Brief!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy Brief &amp; Checklist
-                          </>
-                        )}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDownloadBrief}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download .md
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy("brief")}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
+                        >
+                          {copiedType === "brief" ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              Copied Brief!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Copy Brief &amp; Checklist
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     {/* Editable Brief Fields */}
