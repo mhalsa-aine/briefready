@@ -334,7 +334,7 @@ export function BriefReadyWorkspace() {
                       Citation Verification
                     </span>
                     <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 border border-slate-200">
-                      {analysis.mode === "gemini" ? "Gemini 2.5 Flash" : "Rule-Based Fallback"}
+                      {analysis.mode === "gemini" ? "Gemini Flash AI" : "Rule-Based Fallback"}
                     </span>
                   </div>
                   <p>

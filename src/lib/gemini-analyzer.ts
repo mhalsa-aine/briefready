@@ -125,7 +125,7 @@ export async function runGeminiAnalysis(
   apiKey: string
 ): Promise<AnalysisResult> {
   const ai = new GoogleGenAI({ apiKey });
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const models = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"];
   let responseText: string | undefined;
   let lastError: unknown;
 
