@@ -37,11 +37,14 @@ export async function POST(req: NextRequest) {
       const result = await runGeminiAnalysis(rawInput, apiKey);
       return NextResponse.json({ result });
     } catch (geminiErr) {
-      console.error("Gemini API error, falling back to deterministic analyzer:", geminiErr);
+      const rawMsg =
+        geminiErr instanceof Error ? geminiErr.message : "Unknown API error";
+      const safeMsg = rawMsg.replace(/AIza[0-9A-Za-z_-]+/g, "[REDACTED]").slice(0, 140);
+      console.error("Gemini API error, falling back to deterministic analyzer:", safeMsg);
       const result = runFallbackAnalysis(rawInput);
       return NextResponse.json({
         result,
-        notice: "Gemini API was unavailable; used local rule-based fallback so your review still completed.",
+        notice: `Gemini API unavailable (${safeMsg}); used local rule-based fallback so your review still completed.`,
       });
     }
   } catch {

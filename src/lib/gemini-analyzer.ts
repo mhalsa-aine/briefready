@@ -8,7 +8,7 @@ Your job is to analyze ONE pasted client project request and separate confirmed 
 CRITICAL RULES:
 1. NEVER invent, guess, or assume unstated requirements (do not invent page counts, tech stacks, dates, budgets, or features).
 2. For every item marked "Confirmed" or "Unclear", you MUST provide an EXACT verbatim substring copied from the user's pasted input in the "quote" field. Do not paraphrase or alter punctuation.
-3. For every item marked "Missing", set "quote" to null.
+3. For every item marked "Missing", set "quote" to an empty string "".
 4. Extract items across all 5 categories: Deliverables, Features, Constraints, Dates, Responsibilities. If a category is not mentioned at all in the request, add a "Missing" item for it.
 5. Flag vague or subjective terms (e.g., "modern", "simple", "clean", "ASAP", "quickly", "later", "premium", "around 15k") in vagueTerms with the exact verbatim term/phrase.
 6. In briefFields, ONLY populate confirmed facts; for anything unconfirmed or missing, set value to "To be confirmed" and isConfirmed to false.
@@ -41,7 +41,7 @@ const RESPONSE_SCHEMA = {
             type: Type.STRING,
             enum: ["Confirmed", "Unclear", "Missing"],
           },
-          quote: { type: Type.STRING, nullable: true },
+          quote: { type: Type.STRING },
         },
         required: ["id", "category", "title", "detail", "status", "quote"],
       },
@@ -87,7 +87,7 @@ const RESPONSE_SCHEMA = {
             enum: ["Confirmed", "To be confirmed"],
           },
           checked: { type: Type.BOOLEAN },
-          quote: { type: Type.STRING, nullable: true },
+          quote: { type: Type.STRING },
         },
         required: ["id", "text", "status", "checked", "quote"],
       },
@@ -125,24 +125,38 @@ export async function runGeminiAnalysis(
   apiKey: string
 ): Promise<AnalysisResult> {
   const ai = new GoogleGenAI({ apiKey });
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  let responseText: string | undefined;
+  let lastError: unknown;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: `Analyze this pasted client project request:\n\n"""\n${rawInput}\n"""`,
-    config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
-      responseMimeType: "application/json",
-      responseSchema: RESPONSE_SCHEMA,
-      temperature: 0.1,
-    },
-  });
-
-  const text = response.text;
-  if (!text) {
-    throw new Error("Empty response from Gemini API.");
+  for (const model of models) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `Analyze this pasted client project request:\n\n"""\n${rawInput}\n"""`,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          responseSchema: RESPONSE_SCHEMA,
+          temperature: 0.1,
+        },
+      });
+      if (response.text) {
+        responseText = response.text;
+        break;
+      }
+    } catch (err) {
+      lastError = err;
+    }
   }
 
-  const parsed = JSON.parse(text);
+  if (!responseText) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("Empty response from Gemini API.");
+  }
+
+  const parsed = JSON.parse(responseText);
 
   return verifyAnalysisResult(rawInput, {
     mode: "gemini",
